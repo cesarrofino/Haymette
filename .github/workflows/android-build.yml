@@ -1,0 +1,67 @@
+name: Compilar Haymette Android Tool
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Haymette-tool.zip'
+      - '.github/workflows/android-build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Obter ficheiros do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extrair ZIP do Projeto
+        run: |
+          if [ -f "Haymette-tool.zip" ]; then
+            echo "A descompactar Haymette-tool.zip..."
+            unzip -oq Haymette-tool.zip -d extracted_project
+          else
+            echo "Erro: Haymette-tool.zip nao encontrado!"
+            exit 1
+          fi
+
+      - name: Compilar APK
+        run: |
+          ROOT_PROJECT_DIR=$(find extracted_project \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1 | xargs dirname)
+
+          if [ -z "$ROOT_PROJECT_DIR" ]; then
+            echo "Erro: Pasta raiz do projeto Gradle nao encontrada."
+            exit 1
+          fi
+
+          cd "$ROOT_PROJECT_DIR"
+          echo "Diretorio raiz do projeto: $(pwd)"
+
+          # O projeto nao inclui gradlew: usa o Gradle 8.7 instalado acima
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAYMETTE-ANDROID-TOOL-apk
+          path: extracted_project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
